@@ -14,13 +14,21 @@ timm
 einops
 
 # PARSeq OCR
-git+https://github.com/baudm/parseq.git
+# Architecture source is pinned by the third_party/parseq submodule.
+nltk
 
 # Dataset and OCR utilities
 lmdb
 pytesseract
 tqdm
 PyYAML
+
+# Application runtime
+fastapi==0.141.1
+uvicorn==0.52.0
+python-multipart==0.0.20
+httpx==0.28.1
+pytest==9.1.1
 
 # Configuration
 hydra-core

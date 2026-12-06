@@ -1,0 +1,43 @@
+from __future__ import annotations
+from pathlib import Path
+import hashlib
+import yaml
+
+from .detectors import YOLODetector, TorchVisionDetector
+from .ocr import ParseqOCR
+
+class ModelRegistry:
+    def __init__(self, root: Path):
+        self.root = root
+        data = yaml.safe_load((root / "configs/models.yaml").read_text(encoding="utf-8"))
+        self.models = data["models"]
+        self.instances = {}
+
+    def info(self) -> list[dict]:
+        output=[]
+        for key, cfg in self.models.items():
+            path=self.root / cfg["checkpoint"]
+            output.append({"id":key, "display_name":cfg["display_name"], "architecture":cfg["architecture"],
+                           "checkpoint":str(path), "available":path.is_file(),
+                           "size_bytes":path.stat().st_size if path.is_file() else None,
+                           "sha256":cfg.get("sha256")})
+        return output
+
+    def get(self, name: str, device: str):
+        if name not in self.models: raise ValueError(f"Unknown model: {name}")
+        key=(name,device)
+        if key in self.instances: return self.instances[key]
+        path=self.root / self.models[name]["checkpoint"]
+        if name == "yolov8": instance=YOLODetector(path,device)
+        elif name in ("fasterrcnn", "ssd300"): instance=TorchVisionDetector(path,device,name)
+        else: instance=ParseqOCR(path,device)
+        self.instances[key]=instance
+        return instance
+
+    def verify(self) -> list[dict]:
+        results=[]
+        for key,cfg in self.models.items():
+            path=self.root / cfg["checkpoint"]
+            digest=hashlib.sha256(path.read_bytes()).hexdigest().upper() if path.is_file() else None
+            results.append({"id":key,"path":str(path),"exists":path.is_file(),"expected_sha256":cfg.get("sha256"),"actual_sha256":digest,"valid":bool(digest and digest == cfg.get("sha256"))})
+        return results

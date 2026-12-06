@@ -7,6 +7,20 @@ __pycache__/
 venv/
 .venv/
 env/
+node_modules/
+dist/
+build/
+.pytest_cache/
+/runtime-test/
+/app/desktop/src-tauri/target/
+/app/desktop/src-tauri/gen/
+/app/desktop/src-tauri/binaries/
+*.tsbuildinfo
+*.exe
+/app/desktop/src-tauri/icons/*
+!/app/desktop/src-tauri/icons/icon.svg
+!/app/desktop/src-tauri/icons/icon.ico
+!/app/desktop/src-tauri/icons/icon.png
 
 # Jupyter
 .ipynb_checkpoints/

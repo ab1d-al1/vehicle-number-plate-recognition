@@ -1,0 +1,12 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./weights:/app/weights:ro
+    environment:
+      ALPR_HOST: 0.0.0.0
+      ALPR_PORT: 8000

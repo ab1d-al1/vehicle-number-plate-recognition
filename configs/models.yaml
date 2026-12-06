@@ -1,0 +1,36 @@
+models:
+  yolov8:
+    display_name: YOLOv8 license plate detector
+    architecture: ultralytics-yolov8
+    checkpoint: weights/detectors/yolov8_best.pt
+    sha256: DC138489240D342DDB70A897D02E2503FAED71DA40E736489B48CEA525D8E5D2
+    source: local checkpoint; distribution URL not configured
+    input_size: 640
+    confidence_threshold: 0.25
+    class_id: 0
+  fasterrcnn:
+    display_name: Faster R-CNN ResNet50-FPN license plate detector
+    architecture: torchvision-fasterrcnn-resnet50-fpn
+    checkpoint: weights/detectors/fasterrcnn_plate_best.pth
+    sha256: B4446907F0F39C3F6FB4C2E532183CF5D509CF915D7CDE7E41B28E8E677A99F5
+    source: local checkpoint; distribution URL not configured
+    input_size: native
+    confidence_threshold: 0.50
+    class_id: 1
+  ssd300:
+    display_name: SSD300 VGG16 license plate detector
+    architecture: torchvision-ssd300-vgg16
+    checkpoint: weights/detectors/ssd300_plate_best.pth
+    sha256: 3AA1112FE05D60E6B79087B59C1A3B45D9C8964DBB7065FB8A3F3A64B1BB62E6
+    source: local checkpoint; distribution URL not configured
+    input_size: 300
+    confidence_threshold: 0.50
+    class_id: 1
+  parseq:
+    display_name: PARSeq official pretrained OCR
+    architecture: baudm-parseq
+    checkpoint: weights/ocr/parseq-bb5792a6.pt
+    sha256: BB5792A68E367476ABCA029CBF8699ABC805F3D3DC7E57AAE45C8EC4F7B7CD00
+    source: official pretrained PARSeq checkpoint; verify upstream license before redistribution
+    input_size: model-defined
+    confidence_threshold: null

@@ -1,215 +1,88 @@
-# Vehicle Number Plate Detection and Recognition
+# ALPR Studio · Vehicle Number Plate Recognition
 
-A deep-learning-based **Automatic License Plate Recognition (ALPR)** project that detects vehicle number plates and recognizes their characters using computer vision and transformer-based OCR.
+ALPR Studio is a local image-analysis application for detecting vehicle plates and reading their text. Compare three detectors on the same image, inspect boxes and plate crops, and export predictions as JSON or CSV. The React interface and FastAPI service run on your computer. No training dataset is needed for inference.
 
-This project compares three object detection models — **YOLOv8, Faster R-CNN, and SSD300** — and uses **PARSeq Transformer OCR** for number plate text recognition.
+**Start with the source application below.** Inference requires compatible local checkpoints; the custom detector weights are not distributed here. The Windows desktop build is experimental, not a verified standalone release.
 
-## Project Overview
+## From image to result
 
-The system follows a two-stage pipeline:
-
-1. **License Plate Detection:** Detects and localizes number plates using YOLOv8, Faster R-CNN, or SSD300.
-2. **Number Plate Recognition:** Extracts detected plate regions and recognizes their characters using PARSeq OCR.
-
-The project evaluates individual detection models and the complete detection-plus-recognition pipeline.
-
-## Models Used
-
-| Task | Model |
-|---|---|
-| Object Detection | YOLOv8 |
-| Object Detection | Faster R-CNN |
-| Object Detection | SSD300 |
-| Text Recognition (OCR) | PARSeq Transformer |
-
-## Dataset
-
-This project uses the **UFPR-ALPR dataset**.
-
-- Original dataset: 4,500 annotated images.
-- OCR training samples: 1,800.
-- OCR validation samples: 900.
-- OCR testing samples: 1,800.
-
-**Important:** The dataset is not included in this repository. Obtain it directly from the official source and follow its license conditions.
-
-- [Official UFPR-ALPR Dataset](https://web.inf.ufpr.br/vri/databases/ufpr-alpr/)
-- [Dataset License Agreement](https://web.inf.ufpr.br/vri/databases/ufpr-alpr/license-agreement/)
-
-## Model Evaluation Results
-
-The detector and end-to-end results below were obtained using a **100-image evaluation subset containing 100 ground-truth plate boxes**. These are evaluation-subset results, not full-dataset results.
-
-### 1. Object Detection Performance
-
-| Metric | YOLOv8 | Faster R-CNN | SSD300 |
-|---|---:|---:|---:|
-| True Positives | 97 | 100 | 57 |
-| False Positives | 4 | 31 | 10 |
-| False Negatives | 3 | 0 | 43 |
-| Precision | 96.04% | 76.34% | 85.07% |
-| Recall | 97.00% | 100.00% | 57.00% |
-| F1-Score | 96.52% | 86.58% | 68.26% |
-| AP@0.50 | 96.92% | 99.92% | 55.16% |
-| mAP@0.50:0.95 | 72.26% | 79.26% | 28.02% |
-| Mean Matched IoU | 87.38% | 89.07% | 75.19% |
-| Mean Inference Time / Image | 85.51 ms | 280.17 ms | 109.65 ms |
-
-### 2. End-to-End Detection and Recognition
-
-| Metric | YOLOv8 | Faster R-CNN | SSD300 |
-|---|---:|---:|---:|
-| Exact Plate Match | 73% | 75% | 46% |
-| Mean Character Accuracy | 89.43% | 92.86% | 57.71% |
-
-### 3. PARSeq OCR-Only Evaluation
-
-PARSeq was also evaluated separately using ground-truth plate crops.
-
-| Metric | Result |
-|---|---:|
-| Exact Plate Match | 1,377 / 1,800 (76.50%) |
-| Character Accuracy | 93.16% |
-
-**Note:** OCR-only results use ground-truth plate crops. They are separate from end-to-end results, where PARSeq receives plate regions produced by the detection models.
-
-## Results and Observations
-
-- **YOLOv8:** Provides a strong balance of precision, recall, F1-score, and inference speed in the reported evaluation.
-- **Faster R-CNN:** Achieves the highest recall, AP metrics, and end-to-end exact plate match, but has higher inference time and more false positives.
-- **SSD300:** Shows lower recall and overall performance in this evaluation and requires further improvement.
-- **PARSeq:** Achieves 76.50% exact plate match and 93.16% character accuracy on the separate ground-truth crop evaluation.
-
-## Project Workflow
-
-1. Dataset preparation and preprocessing.
-2. Training and evaluation of YOLOv8.
-3. Training and evaluation of Faster R-CNN.
-4. Training and evaluation of SSD300.
-5. Fine-tuning and evaluation of PARSeq OCR.
-6. License plate detection and text recognition.
-7. Performance comparison using evaluation metrics.
-
-## Technologies Used
-
-- Python
-- PyTorch
-- TorchVision
-- OpenCV
-- NumPy
-- Pandas
-- Matplotlib
-- Ultralytics YOLOv8
-- Faster R-CNN
-- SSD300
-- PARSeq Transformer
-- Optical Character Recognition (OCR)
-
-## Repository Structure
-
-```text
-vehicle-number-plate-recognition/
-│
-├── README.md
-├── requirements.txt
-├── .gitignore
-│
-├── notebooks/
-│   ├── FasterRCNN.ipynb
-│   ├── SSD300_PARSeq.ipynb
-│   ├── UFPR_ALPR_Three_Model_100_Image_Evaluation (1).ipynb
-│   └── Yolo_PARseq.ipynb
-│
-├── docs/
-│   └── methodology.md
-│
-├── examples/
-│   ├── README.md
-│   └── demo/
-│       ├── vehicle_01.png
-│       ├── vehicle_02.png
-│       └── vehicle_03.png
-│
-└── results/
-    ├── README.md
-    ├── model_comparison.csv
-    └── parseq_ocr_results.csv
+```mermaid
+flowchart LR
+    I[Input image] --> S{Select detector}
+    S --> Y[YOLOv8]
+    S --> F[Faster R-CNN]
+    S --> D[SSD300]
+    Y --> B[Detect plates]
+    F --> B
+    D --> B
+    B --> C[Box and crop each plate] --> O[PARSeq OCR] --> T[Recognized text] --> R[Display or export]
+    B -->|No boxes| R
 ```
 
-## Installation and Setup
+**Architecture:** React + TypeScript frontend → localhost FastAPI backend → inference engine → local model checkpoints. The engine loads models on demand. Detection confidence describes the box, not the accuracy of the text; the application does not report a calibrated OCR confidence.
 
-### 1. Clone the repository
+## Run locally on Windows
 
-```bash
-git clone https://github.com/ab1d-al1/vehicle-number-plate-recognition.git
-cd vehicle-number-plate-recognition
-```
-
-### 2. Create a virtual environment
-
-```bash
-python -m venv .venv
-```
-
-Activate it on Windows PowerShell:
+From PowerShell, with Git, Python and Node.js installed (tested with Python 3.13 and Node 24):
 
 ```powershell
-.\.venv\Scripts\Activate.ps1
+git clone --recurse-submodules https://github.com/ab1d-al1/vehicle-number-plate-recognition.git
+cd vehicle-number-plate-recognition
+py -3.13 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-On macOS/Linux:
+For an existing clone, run `git submodule update --init --recursive` to obtain the pinned PARSeq architecture. For inference, place trusted checkpoints at the paths in the [model registry](configs/models.yaml), then verify their hashes and start the backend:
 
-```bash
-source .venv/bin/activate
+```powershell
+.\.venv\Scripts\python.exe scripts/verify_models.py
+.\.venv\Scripts\python.exe -m backend.main --host 127.0.0.1 --port 8000
 ```
 
-### 3. Install PyTorch and TorchVision
+Open [API documentation](http://127.0.0.1:8000/docs), or start the UI in a second terminal from the repository root:
 
-Install compatible versions of PyTorch and TorchVision using the official installation selector:
-
-[PyTorch Installation Guide](https://pytorch.org/get-started/locally/)
-
-Choose the configuration appropriate for your operating system and CPU/CUDA environment.
-
-### 4. Install the remaining dependencies
-
-```bash
-pip install -r requirements.txt
+```powershell
+cd app/frontend
+npm.cmd ci
+npm.cmd run dev -- --host 127.0.0.1 --port 5173
 ```
 
-### 5. Open the notebooks
+Open [ALPR Studio](http://127.0.0.1:5173). CPU is the default; CUDA requires a compatible PyTorch installation and GPU. See [desktop build and launch](docs/windows-installation.md) for the experimental Tauri shell.
 
-```bash
-jupyter notebook
-```
+## Try the three demo vehicles
 
-Open the required notebook from the `notebooks/` directory.
+In **Recognition**, upload [vehicle 01](examples/demo/vehicle_01.png), [vehicle 02](examples/demo/vehicle_02.png), or [vehicle 03](examples/demo/vehicle_03.png). Select **SSD300**, **CPU** and threshold **0.50**, then run recognition. Vehicle 02 illustrates the crop-to-OCR path; vehicles 01 and 03 illustrate valid empty results. Use **Model Comparison** to run the three detectors sequentially.
 
-**Reproducibility note:** The notebooks may require dataset files, trained model checkpoints, and environment-specific paths from the original training environment. These assets are not currently included in this repository. Configure the required paths and obtain the necessary data and model files before running the notebooks.
+See the [three-image API walkthrough and measured outputs](examples/README.md). These examples demonstrate behavior, not accuracy.
 
-## Current Scope and Limitations
+## Repository guide
 
-- The reported detector comparison is based on a 100-image evaluation subset, not the complete UFPR-ALPR dataset.
-- The UFPR-ALPR dataset is not distributed in this repository.
-- Trained model checkpoints are not currently included.
-- A standalone inference script and upload-based demo application are not yet included.
-- The notebooks may require additional configuration to run outside the original training environment.
-- Performance may vary with lighting, image quality, viewing angle, and plate visibility.
-- Real-world deployment requires further testing, validation, and appropriate authorization.
+| Location | Contents |
+|---|---|
+| [app](app) | React/Vite frontend and Tauri desktop shell |
+| [backend](backend) | HTTP API, detector adapters and PARSeq inference |
+| [configs](configs) · [scripts](scripts) | Model paths, checksums, verification and packaging tools |
+| [tests](tests) · [examples](examples) | Automated checks and sample inputs |
+| [notebooks](notebooks) · [results](results) | Original research and historical measurements |
+| [docs](docs) | Architecture, benchmarks, development and troubleshooting |
 
-## Future Improvements
+## Research background · historical results
 
-- Improve SSD300 detection performance.
-- Optimize model inference speed.
-- Improve OCR accuracy under challenging image conditions.
-- Evaluate on larger and more diverse test sets.
-- Develop a standalone inference pipeline.
-- Build an interactive application for image upload and number plate recognition.
+UFPR-ALPR is an **external research dataset**, needed only to reproduce training or evaluation. It is not included or required to use the application. The original 100-image detector evaluation reported:
 
-## Disclaimer
+| Historical metric | YOLOv8 | Faster R-CNN | SSD300 |
+|---|---:|---:|---:|
+| F1 | 96.52% | 86.58% | 68.26% |
+| AP@0.50 | 96.92% | 99.92% | 55.16% |
+| End-to-end exact match | 73% | 75% | 46% |
 
-This project is intended for educational and research purposes. License plate recognition may involve personal data. Use the system only where legally authorized and handle collected data responsibly.
+The original fine-tuned OCR model achieved 1,377/1,800 exact matches on ground-truth crops. That checkpoint was lost. The application uses the official pretrained PARSeq replacement; those accuracy figures **do not apply to it**. See [full detector metrics](results/model_comparison.csv), [OCR metrics](results/parseq_ocr_results.csv), [methodology](docs/methodology.md) and [application benchmarks](docs/benchmark.md).
 
-## Acknowledgements
+## Limitations, attribution and responsible use
 
-Thanks to the researchers who developed and made the UFPR-ALPR dataset available for academic research.
+YOLOv8 and Faster R-CNN ran but returned no above-threshold boxes on the three demos. A returned string is a prediction, not a verified vehicle identity. Docker is optional and untested; this release did not retrain models or evaluate the external dataset.
+
+Thanks to [UFPR](https://web.inf.ufpr.br/vri/databases/ufpr-alpr/), [PARSeq](https://github.com/baudm/parseq), Ultralytics and the PyTorch/TorchVision maintainers. Respect the [dataset agreement](https://web.inf.ufpr.br/vri/databases/ufpr-alpr/license-agreement/) and upstream licenses. PARSeq source carries Apache-2.0 and third-party notices; PyTorch/TorchVision use BSD-style licenses; Ultralytics has AGPL-3.0 or commercial licensing. Source licenses do not establish redistribution rights for these trained checkpoints. No permission to redistribute weights is asserted here.
+
+Use only authorized images, keep the service on localhost, and review results before acting on them. For changes, see [Contributing](CONTRIBUTING.md).

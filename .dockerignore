@@ -1,0 +1,14 @@
+.git
+.venv
+node_modules
+dist
+build
+tests
+notebooks
+PROJECT_SPEC.md
+weights
+runtime-test
+**/target
+**/node_modules
+**/*.exe
+.env
