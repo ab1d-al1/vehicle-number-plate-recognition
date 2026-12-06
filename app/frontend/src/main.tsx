@@ -6,7 +6,7 @@ type Page = 'Recognition' | 'Comparison' | 'Settings' | 'About';
 type Detection = { box: number[]; detection_confidence: number; text?: string; ocr_confidence?: number | null; crop_base64?: string };
 type Result = { detector: string; device: string; image_width: number; image_height: number; plate_count: number; detections: Detection[]; detection_ms: number; ocr_ms: number; total_ms: number; warnings: string[] };
 type ModelInfo = { id: string; display_name: string; available: boolean; size_bytes?: number };
-const API = 'http://127.0.0.1:8000';
+let API = 'http://127.0.0.1:8000';
 
 function App() {
   const [page, setPage] = useState<Page>('Recognition'); const [file, setFile] = useState<File>(); const [preview, setPreview] = useState('');
@@ -30,4 +30,14 @@ function App() {
     {result && page === 'Recognition' && <div className="exports"><button className="export" onClick={exportJson}>Export JSON</button><button className="export secondary" onClick={exportCsv}>Export CSV</button></div>}
   </section></main></div>;
 }
-createRoot(document.getElementById('root')!).render(<App />);
+async function mount() {
+  const root = createRoot(document.getElementById('root')!);
+  const desktop = (window as Window & { __TAURI__?: { core: { invoke<T>(command: string): Promise<T> } } }).__TAURI__;
+  try {
+    if (desktop) API = await desktop.core.invoke<string>('backend_url');
+    root.render(<App />);
+  } catch {
+    root.render(<p role="alert">Could not connect to the desktop backend.</p>);
+  }
+}
+void mount();

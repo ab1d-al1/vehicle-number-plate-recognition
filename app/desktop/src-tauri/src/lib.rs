@@ -1,46 +1,99 @@
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-use std::{process::{Child, Command}, sync::Mutex, thread, time::Duration};
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
+use std::{
+    fs::{self, File},
+    io::{Read, Write},
+    net::{SocketAddr, TcpListener, TcpStream},
+    process::{Child, Command, Stdio},
+    sync::Mutex,
+    thread,
+    time::{Duration, Instant},
+};
 use tauri::{Manager, RunEvent, State};
 
-struct BackendProcess(Mutex<Option<Child>>);
+struct Backend {
+    url: String,
+    child: Mutex<Child>,
+}
 
-fn start_backend(state: &BackendProcess, app: &tauri::AppHandle) -> Result<(), String> {
-    let mut child = state.0.lock().map_err(|_| "backend process lock poisoned")?;
-    if child.is_some() { return Ok(()); }
-    let resource = app.path().resource_dir().map_err(|e| e.to_string())?;
-    let candidates = if cfg!(windows) {
-        vec![resource.join("alpr-backend-x86_64-pc-windows-msvc.exe"), resource.join("alpr-backend.exe")]
-    } else { vec![resource.join("alpr-backend")] };
-    let binary = candidates.into_iter().find(|path| path.exists());
-    let spawned = if let Some(binary) = binary {
-        Command::new(binary).arg("--host").arg("127.0.0.1").arg("--port").arg("8000").spawn()
-    } else if cfg!(debug_assertions) {
-        // Development fallback only. Packaged builds must contain the sidecar.
-        Command::new("python").args(["-m", "backend.main", "--host", "127.0.0.1", "--port", "8000"]).current_dir(resource).spawn()
-    } else {
-        return Err("Packaged backend sidecar is missing from the application resources".into());
+fn ready(address: SocketAddr) -> bool {
+    let timeout = Duration::from_millis(400);
+    let Ok(mut socket) = TcpStream::connect_timeout(&address, timeout) else {
+        return false;
     };
-    *child = Some(spawned.map_err(|e| format!("failed to start backend: {e}"))?);
-    // Give the sidecar a short readiness window; the frontend also retries health checks.
-    thread::sleep(Duration::from_millis(250));
-    Ok(())
+    let mut response = String::new();
+    socket.set_read_timeout(Some(timeout)).is_ok()
+        && socket
+            .write_all(b"GET /health HTTP/1.0\r\nHost: localhost\r\n\r\n")
+            .is_ok()
+        && socket.read_to_string(&mut response).is_ok()
+        && response.starts_with("HTTP/1.1 200")
+        && response.contains("\"service\":\"alpr-backend\"")
 }
 
-fn stop_backend(state: &BackendProcess) {
-    if let Ok(mut child) = state.0.lock() { if let Some(mut process) = child.take() { let _ = process.kill(); let _ = process.wait(); } }
+fn launch(app: &tauri::AppHandle) -> Result<Backend, Box<dyn std::error::Error>> {
+    let address = TcpListener::bind("127.0.0.1:0")?.local_addr()?;
+    let data = app.path().app_local_data_dir()?;
+    let weights = std::env::var_os("ALPR_WEIGHTS_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| data.join("weights"));
+    fs::create_dir_all(weights.join("detectors"))?;
+    fs::create_dir_all(weights.join("ocr"))?;
+    fs::create_dir_all(&data)?;
+    let log_path = data.join(format!("backend-{}.log", std::process::id()));
+    let log = File::create(&log_path)?;
+    let mut command = Command::new(app.path().resource_dir()?.join("sidecar/alpr-backend.exe"));
+    #[cfg(windows)]
+    command.creation_flags(0x08000000); // CREATE_NO_WINDOW; retain redirected stdio.
+    let mut child = command
+        .args(["--host", "127.0.0.1", "--port", &address.port().to_string()])
+        .env("ALPR_WEIGHTS_DIR", weights)
+        .env("YOLO_OFFLINE", "true")
+        .env("HF_HUB_OFFLINE", "1")
+        .env("HF_HUB_DISABLE_TELEMETRY", "1")
+        .stdout(Stdio::from(log.try_clone()?))
+        .stderr(Stdio::from(log))
+        .spawn()?;
+    let deadline = Instant::now() + Duration::from_secs(90);
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Err(format!("Backend exited ({status}); see {}", log_path.display()).into());
+        }
+        if ready(address) {
+            return Ok(Backend {
+                url: format!("http://{address}"),
+                child: Mutex::new(child),
+            });
+        }
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(format!("Backend readiness timeout; see {}", log_path.display()).into());
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
 }
 
 #[tauri::command]
-fn backend_url() -> &'static str { "http://127.0.0.1:8000" }
-
-#[tauri::command]
-fn ensure_backend(state: State<'_, BackendProcess>, app: tauri::AppHandle) -> Result<(), String> { start_backend(&state, &app) }
+fn backend_url(state: State<'_, Backend>) -> String {
+    state.url.clone()
+}
 
 pub fn run() {
-    let state = BackendProcess(Mutex::new(None));
-    tauri::Builder::default().manage(state)
-        .setup(|app| { let state = app.state::<BackendProcess>(); start_backend(&state, app.handle())?; Ok(()) })
-        .invoke_handler(tauri::generate_handler![backend_url, ensure_backend])
-        .build(tauri::generate_context!()).expect("error while building ALPR desktop application")
-        .run(|app, event| { if matches!(event, RunEvent::Exit) { stop_backend(&app.state::<BackendProcess>()); } });
+    tauri::Builder::default()
+        .setup(|app| {
+            app.manage(launch(app.handle())?);
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![backend_url])
+        .build(tauri::generate_context!())
+        .expect("desktop startup failed")
+        .run(|app, event| {
+            if matches!(event, RunEvent::Exit) {
+                if let Ok(mut child) = app.state::<Backend>().child.lock() {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                }
+            }
+        });
 }

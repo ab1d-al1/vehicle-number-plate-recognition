@@ -18,6 +18,7 @@ app=FastAPI(title="Vehicle Number Plate Recognition API", version="0.1.0")
 app.add_middleware(CORSMiddleware, allow_origins=[
     "http://localhost:1420", "http://127.0.0.1:1420",
     "http://localhost:5173", "http://127.0.0.1:5173",
+    "http://tauri.localhost", "https://tauri.localhost",
 ], allow_methods=["GET","POST"], allow_headers=["*"])
 
 @app.get("/health")
@@ -62,7 +63,7 @@ def device_info():
         return {"cuda_available":bool(torch.cuda.is_available())}
     except ImportError: return {"cuda_available":False}
 
-if __name__ == "__main__":
+def main():
     import argparse
     import uvicorn
     parser = argparse.ArgumentParser(description="Local ALPR FastAPI backend")
@@ -72,3 +73,6 @@ if __name__ == "__main__":
     # Pass the app object directly so a PyInstaller-frozen executable does not
     # need to re-import the source module from the normal package layout.
     uvicorn.run(app, host=args.host, port=args.port, reload=False)
+
+if __name__ == "__main__":
+    main()
